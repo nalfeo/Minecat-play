@@ -1,0 +1,31 @@
+name: Playtest feedback
+description: Report a bug, a confusing moment or something that felt great.
+title: "[Playtest] "
+body:
+  - type: input
+    id: release
+    attributes:
+      label: Playtest tag
+      description: Copy the tag shown on the release you downloaded.
+      placeholder: v0.28.0-playtest.1
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Operating system and controls
+      placeholder: Windows 11, Xbox controller
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Mine seed, working or preview
+      description: F3 opens diagnostics. Add the seed or preview name if you have it.
+  - type: textarea
+    id: report
+    attributes:
+      label: What happened?
+      description: What did you try, what did you expect and what did you see?
+    validations:
+      required: true
