@@ -4,7 +4,7 @@ Mine ore, haul it home, and outfit a cat for the next shift. The playtest covers
 
 ## Play
 
-[Play Minecat in your browser](https://nalfeo.github.io/Minecat-play/). Use a desktop browser with WebGL 2 and click **Play Minecat** to start.
+[Play Minecat in your browser](https://nalfeo.github.io/Minecat-play/). Use a browser with WebGL 2. Touchscreen players can use the on-screen controls in landscape. Use **CPU** to hand off the founder and **Speed** to cycle from 0.5× to 3.0×.
 
 The first public desktop download is pending. Once it is available, open **Releases**, choose the newest playtest, and follow that release's instructions for Windows or Linux.
 
