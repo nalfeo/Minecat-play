@@ -6,7 +6,7 @@ body:
     id: release
     attributes:
       label: Playtest build
-      description: Copy the web build ID below the game or the tag on the desktop release.
+      description: Copy the browser build ID from the playtest README or the tag on the desktop release.
     validations:
       required: true
   - type: input
