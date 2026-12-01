@@ -5,16 +5,15 @@ body:
   - type: input
     id: release
     attributes:
-      label: Playtest tag
-      description: Copy the tag shown on the release you downloaded.
-      placeholder: v0.28.0-playtest.1
+      label: Playtest build
+      description: Copy the web build ID below the game or the tag on the desktop release.
     validations:
       required: true
   - type: input
     id: setup
     attributes:
-      label: Operating system and controls
-      placeholder: Windows 11, Xbox controller
+      label: Operating system, browser and controls
+      placeholder: Windows 11, Edge, keyboard and mouse
     validations:
       required: true
   - type: input
