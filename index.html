@@ -71,6 +71,16 @@
             canvas,
             onProgress(current, total) {
               if (total > 0) message.textContent = `Loading Minecat… ${Math.floor(100 * current / total)}%`;
+            },
+            onExit(code) {
+              canvas.hidden = true;
+              fullscreen.hidden = true;
+              launch.hidden = false;
+              play.disabled = false;
+              play.textContent = 'Play again';
+              message.textContent = code === 0 ? '' : 'Minecat closed unexpectedly.';
+              play.addEventListener('click', () => location.reload(), { once: true });
+              play.focus();
             }
           });
           launch.hidden = true;
