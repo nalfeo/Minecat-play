@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Play Minecat in your browser. Mine ore, haul it home, and outfit a cat for the next shift.">
+  <title>Play Minecat</title>
+  <link rel="icon" href="./index.icon.png">
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #131c1b; color: #f6ead4; }
+    body { margin: 0; }
+    main { width: min(78rem, calc(100% - 2rem)); margin: 1.5rem auto; }
+    header, footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .75rem 1.5rem; }
+    h1, p { margin: 0; }
+    h1 { color: #f6c282; }
+    a { color: #f6c282; }
+    #stage { display: grid; place-items: center; position: relative; aspect-ratio: 16 / 9; margin: 1rem 0; background: #202e2b; border: 1px solid #665b46; }
+    #stage:fullscreen { margin: 0; border: 0; background: #131c1b; }
+    canvas { display: block; width: 100%; max-width: calc(100dvh * 16 / 9); aspect-ratio: 16 / 9; margin: auto; }
+    canvas:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+    #launch { position: absolute; display: grid; justify-items: center; gap: .75rem; padding: 1rem; text-align: center; }
+    #launch[hidden], canvas[hidden] { display: none; }
+    button { font: inherit; font-weight: 700; color: #1f2118; background: #f6c282; border: 0; border-radius: .25rem; padding: .65rem 1rem; cursor: pointer; }
+    button:disabled { opacity: .7; cursor: wait; }
+    footer { color: #dbccb3; font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Minecat</h1>
+      <a href="https://github.com/nalfeo/Minecat-play/issues/new/choose">Send feedback</a>
+    </header>
+    <div id="stage">
+      <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
+      <div id="launch">
+        <button id="play" disabled>Play Minecat</button>
+        <p id="status" role="status">Loading the browser player…</p>
+        <noscript>Enable JavaScript to play Minecat.</noscript>
+      </div>
+    </div>
+    <footer>
+      <p>A/D walk · W/S climb · Space jump · Left click mine · G survey</p>
+      <button id="fullscreen" type="button" hidden>Fullscreen</button>
+      <p>Web 0.58.3+51f1a19 · <a href="./licenses/Godot_LICENSE.txt">Godot license</a> · <a href="./licenses/Godot_THIRD_PARTY.txt">Third-party notices</a></p>
+    </footer>
+  </main>
+  <script src="index.js"></script>
+  <script>
+    const canvas = document.getElementById('canvas');
+    const stage = document.getElementById('stage');
+    const launch = document.getElementById('launch');
+    const play = document.getElementById('play');
+    const message = document.getElementById('status');
+    const fullscreen = document.getElementById('fullscreen');
+
+    if (typeof Engine === 'undefined') {
+      message.textContent = 'The browser player could not load. Reload the page to try again.';
+    } else if (!Engine.isWebGLAvailable(2)) {
+      message.textContent = 'Minecat needs a browser with WebGL 2 enabled.';
+    } else {
+      play.disabled = false;
+      message.textContent = '';
+      play.addEventListener('click', async () => {
+        play.disabled = true;
+        message.textContent = 'Loading Minecat…';
+        const engine = new Engine({"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21899040,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+        try {
+          canvas.hidden = false;
+          await engine.startGame({
+            canvas,
+            onProgress(current, total) {
+              if (total > 0) message.textContent = `Loading Minecat… ${Math.floor(100 * current / total)}%`;
+            }
+          });
+          launch.hidden = true;
+          fullscreen.hidden = !document.fullscreenEnabled;
+          canvas.focus();
+        } catch (error) {
+          console.error(error);
+          canvas.hidden = true;
+          message.textContent = 'Minecat could not start. Reload the page to try again.';
+        }
+      }, { once: true });
+    }
+
+    fullscreen.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await stage.requestFullscreen();
+      } catch (error) {
+        console.error(error);
+      }
+      canvas.focus();
+    });
+  </script>
+</body>
+</html>
+
