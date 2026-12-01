@@ -34,16 +34,28 @@
     #launch { position: absolute; display: grid; justify-items: center; gap: .75rem; padding: 1rem; text-align: center; }
     #launch[hidden], canvas[hidden] { display: none; }
     p { margin: 0; }
-    button { min-height: 48px; font: inherit; font-weight: 700; color: #211b16; background: #f6c282; border: 1px solid #ba884e; padding: .65rem 1.25rem; cursor: pointer; touch-action: manipulation; }
+    button {
+      min-height: 48px;
+      font: inherit;
+      font-weight: 700;
+      color: #ffe8bb;
+      background: linear-gradient(#68472e, #3b2c23);
+      border: 2px solid #ae8050;
+      border-radius: .4rem;
+      box-shadow: inset 0 1px #d4a56c, 0 3px #1c1512;
+      padding: .65rem 1.25rem;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
     button:disabled { opacity: .7; cursor: wait; }
     #rotate { display: none; }
     @media (pointer: coarse) and (orientation: portrait) {
-      #play:enabled ~ #rotate { display: block; color: #dbccb3; }
+      #launch.touch-only #play:enabled ~ #rotate { display: block; color: #dbccb3; }
     }
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+f7d079e">
+  <main id="stage" data-build="0.58.3+5992811">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
@@ -58,6 +70,50 @@
     const launch = document.getElementById('launch');
     const play = document.getElementById('play');
     const message = document.getElementById('status');
+    const touchPointer = matchMedia('(pointer: coarse) and (hover: none)');
+    const finePointer = matchMedia('(any-pointer: fine), (any-hover: hover)');
+    const touchPreview = new URLSearchParams(location.search).get('mobile_controls') === '1';
+    let mouseObserved = false;
+    let keyboardObserved = false;
+
+    function controllerConnected() {
+      try {
+        return Array.from(navigator.getGamepads?.() ?? []).some(pad => pad?.connected);
+      } catch {
+        return false;
+      }
+    }
+
+    window.minecatTouchOnly = () => touchPreview || (
+      navigator.maxTouchPoints > 0 && touchPointer.matches && !finePointer.matches &&
+      !mouseObserved && !keyboardObserved && !controllerConnected()
+    );
+
+    function updateLaunchInput() {
+      launch.classList.toggle('touch-only', window.minecatTouchOnly());
+    }
+
+    function observeMouse(event) {
+      if (mouseObserved || !event.isTrusted || event.pointerType !== 'mouse') return;
+      mouseObserved = true;
+      updateLaunchInput();
+    }
+
+    window.addEventListener('pointerdown', observeMouse);
+    window.addEventListener('pointermove', observeMouse);
+    window.addEventListener('keydown', event => {
+      if (!event.isTrusted || !event.code || event.isComposing || keyboardObserved) return;
+      keyboardObserved = true;
+      updateLaunchInput();
+    });
+    finePointer.addEventListener('change', event => {
+      if (!event.matches) mouseObserved = false;
+      updateLaunchInput();
+    });
+    touchPointer.addEventListener('change', updateLaunchInput);
+    window.addEventListener('gamepadconnected', updateLaunchInput);
+    window.addEventListener('gamepaddisconnected', updateLaunchInput);
+    updateLaunchInput();
 
     if (typeof Engine === 'undefined') {
       message.textContent = 'The browser player could not load. Reload the page to try again.';
@@ -69,7 +125,7 @@
       play.addEventListener('click', async () => {
         play.disabled = true;
         message.textContent = 'Loading Minecat…';
-        const engine = new Engine({"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21908964,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+        const engine = new Engine({"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":21910084,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
         try {
           canvas.hidden = false;
           await engine.startGame({
