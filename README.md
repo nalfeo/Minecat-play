@@ -4,9 +4,9 @@ Mine ore, haul it home, and outfit a cat for the next shift. The playtest covers
 
 ## Play
 
-[Play Minecat in your browser](https://nalfeo.github.io/Minecat-play/). Use a browser with WebGL 2. Choose **Enter the mine** on the illustrated splash to start. The on-screen controls appear automatically for touch-only play. Landscape gives them more room. With desktop input, click the pick icon or press **F2** to open **CPU** and **Speed**. On a controller, open Survey and press **Start**.
+[Play Minecat in your browser](https://nalfeo.github.io/Minecat-play/). Use a browser with WebGL 2. Choose **Enter the mine** on the illustrated splash, then set up your prospector. The on-screen controls appear automatically for touch-only play. Landscape gives them more room. With desktop input, click the pick icon or press **F2** to open **CPU** and **Speed**. On a controller, open Survey and press **Start**.
 
-Current browser build **0.58.3+7399681**.
+Current browser build **0.58.3+b1d854e**.
 
 The first public desktop download is pending. Once it is available, open **Releases**, choose the newest playtest, and follow that release's instructions for Windows or Linux.
 
