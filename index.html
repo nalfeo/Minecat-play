@@ -55,7 +55,7 @@
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+54aa3f1">
+  <main id="stage" data-build="0.58.3+bdb2197">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
@@ -70,6 +70,7 @@
     const launch = document.getElementById('launch');
     const play = document.getElementById('play');
     const message = document.getElementById('status');
+    const packParts = JSON.parse('[{"name": "index.part-00.pck", "bytes": 50331648}, {"name": "index.part-01.pck", "bytes": 50331648}, {"name": "index.part-02.pck", "bytes": 50331648}, {"name": "index.part-03.pck", "bytes": 7265600}]');
     const touchPointer = matchMedia('(pointer: coarse) and (hover: none)');
     const finePointer = matchMedia('(any-pointer: fine), (any-hover: hover)');
     const touchPreview = new URLSearchParams(location.search).get('mobile_controls') === '1';
@@ -115,6 +116,34 @@
     window.addEventListener('gamepaddisconnected', updateLaunchInput);
     updateLaunchInput();
 
+    async function loadPackParts() {
+      const total = packParts.reduce((bytes, part) => bytes + part.bytes, 0);
+      const pack = new Uint8Array(total);
+      let offset = 0;
+      for (const part of packParts) {
+        const url = new URL(part.name, location.href);
+        url.searchParams.set('build', document.getElementById('stage').dataset.build);
+        const response = await fetch(url);
+        if (!response.ok || !response.body) throw new Error('Could not load ' + part.name);
+        const end = offset + part.bytes;
+        const reader = response.body.getReader();
+        try {
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (offset + value.length > end) throw new Error('Unexpected size for ' + part.name);
+            pack.set(value, offset);
+            offset += value.length;
+            message.textContent = `Loading Minecat… ${Math.floor(100 * offset / total)}%`;
+          }
+          if (offset !== end) throw new Error('Incomplete download of ' + part.name);
+        } finally {
+          await reader.cancel();
+        }
+      }
+      return pack.buffer;
+    }
+
     if (typeof Engine === 'undefined') {
       message.textContent = 'The browser player could not load. Reload the page to try again.';
     } else if (!Engine.isWebGLAvailable(2)) {
@@ -125,10 +154,11 @@
       play.addEventListener('click', async () => {
         play.disabled = true;
         message.textContent = 'Loading Minecat…';
-        const engine = new Engine({"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":66806212,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4});
+        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":158260544,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+        const engine = new Engine(config);
         try {
           canvas.hidden = false;
-          await engine.startGame({
+          const options = {
             canvas,
             onProgress(current, total) {
               if (total > 0) message.textContent = `Loading Minecat… ${Math.floor(100 * current / total)}%`;
@@ -142,7 +172,17 @@
               play.addEventListener('click', () => location.reload(), { once: true });
               play.focus();
             }
-          });
+          };
+          if (packParts.length > 0) {
+            const pack = config.mainPack || `${config.executable}.pck`;
+            await Promise.all([
+              engine.init(config.executable),
+              loadPackParts().then(bytes => engine.preloadFile(bytes, pack)),
+            ]);
+            await engine.start({ ...options, args: ['--main-pack', pack, ...(config.args || [])] });
+          } else {
+            await engine.startGame(options);
+          }
           launch.hidden = true;
           canvas.focus();
         } catch (error) {
