@@ -55,7 +55,7 @@
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+a12184f">
+  <main id="stage" data-build="0.58.3+d433bd6">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
@@ -70,7 +70,7 @@
     const launch = document.getElementById('launch');
     const play = document.getElementById('play');
     const message = document.getElementById('status');
-    const packParts = JSON.parse('[{"name": "index.part-00.pck", "bytes": 50331648}, {"name": "index.part-01.pck", "bytes": 50331648}, {"name": "index.part-02.pck", "bytes": 50331648}, {"name": "index.part-03.pck", "bytes": 11124888}]');
+    const packParts = JSON.parse('[]');
     const touchPointer = matchMedia('(pointer: coarse) and (hover: none)');
     const finePointer = matchMedia('(any-pointer: fine), (any-hover: hover)');
     const touchPreview = new URLSearchParams(location.search).get('mobile_controls') === '1';
@@ -154,8 +154,24 @@
       play.addEventListener('click', async () => {
         play.disabled = true;
         message.textContent = 'Loading Minecat…';
-        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":162119832,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":50422396,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
         const engine = new Engine(config);
+        window.minecatLoadCoat = name => {
+          const result = { done: false, ok: false };
+          (async () => {
+            try {
+              const response = await fetch(name);
+              if (!response.ok) throw new Error(`Could not load ${name}: ${response.status}`);
+              engine.copyToFS('/tmp/' + name, await response.arrayBuffer());
+              result.ok = true;
+            } catch (error) {
+              console.warn(error);
+            } finally {
+              result.done = true;
+            }
+          })();
+          return result;
+        };
         try {
           canvas.hidden = false;
           const options = {
