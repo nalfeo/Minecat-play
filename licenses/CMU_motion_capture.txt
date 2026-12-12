@@ -1,0 +1,12 @@
+Founder wall and ceiling animation uses measurements from Carnegie Mellon
+Graphics Lab motion captures 01_02 and 01_09. The database was created
+with funding from NSF EIA-0196217.
+https://mocap.cs.cmu.edu/
+
+Bruce Hahne converted the captures to BVH. The files used for review are
+available in the Shriinivas/cmubvh collection.
+https://github.com/Shriinivas/cmubvh/tree/main/Sequence-001-009/01
+
+CMU permits including the data in commercially sold products. Its terms
+prohibit reselling the motion data directly, including converted forms.
+The game contains baked artwork adapted to the Prospector rig.
