@@ -55,7 +55,7 @@
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+5b02afe">
+  <main id="stage" data-build="0.58.3+1b45e74">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
@@ -154,7 +154,7 @@
       play.addEventListener('click', async () => {
         play.disabled = true;
         message.textContent = 'Loading Minecat…';
-        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":38090568,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":38091272,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
         const engine = new Engine(config);
         try {
           canvas.hidden = false;
