@@ -31,7 +31,26 @@
       -webkit-touch-callout: none;
     }
     button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-    #launch { position: absolute; display: grid; justify-items: center; gap: .75rem; padding: 1rem; text-align: center; }
+    #launch {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      align-content: end;
+      justify-items: center;
+      gap: .75rem;
+      padding: 1rem 1rem max(8vh, env(safe-area-inset-bottom));
+      text-align: center;
+      background: #111f21 url("./copper-dawn.webp") 65% center / cover no-repeat;
+    }
+    #launch p:not(:empty), noscript {
+      background: rgba(9, 22, 23, .94);
+      border-radius: .4rem;
+      padding: .5rem 1rem;
+    }
+    #status:empty, #play:disabled { display: none; }
+    @media (orientation: portrait) {
+      #launch { background-position: 80% center; }
+    }
     #launch[hidden], canvas[hidden] { display: none; }
     p { margin: 0; }
     button {
@@ -47,7 +66,6 @@
       cursor: pointer;
       touch-action: manipulation;
     }
-    button:disabled { opacity: .7; cursor: wait; }
     #rotate { display: none; }
     @media (pointer: coarse) and (orientation: portrait) {
       #launch.touch-only #play:enabled ~ #rotate { display: block; color: #dbccb3; }
@@ -55,7 +73,7 @@
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+978eb04">
+  <main id="stage" data-build="0.58.3+839a8a9">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
@@ -154,7 +172,7 @@
       play.addEventListener('click', async () => {
         play.disabled = true;
         message.textContent = 'Loading Minecat…';
-        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":39239480,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":42881904,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
         const engine = new Engine(config);
         try {
           canvas.hidden = false;
