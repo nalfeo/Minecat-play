@@ -6,7 +6,7 @@ Mine ore, haul it home, and outfit a cat for the next shift. The playtest covers
 
 [Play Minecat in your browser](https://nalfeo.github.io/Minecat-play/). Use a browser with WebGL 2. Choose **Enter the mine** on the illustrated splash, then set up your prospector. To play as the silver kitten, select **Aster** under **Coat color**. The on-screen controls appear automatically for touch-only play. Landscape gives them more room. Hold **Mine** and steer with the left stick. Tap **Menu** for tools, speed, and saves, or **Pause** to stop play. With desktop input, click the pick icon or press **F2** to open **CPU** and **Speed**. On a controller, open Survey and press **Start**.
 
-Current browser build **0.58.3+10fd04d**.
+Current browser build **0.58.3+7bd1280**.
 
 The first public desktop download is pending. Once it is available, open **Releases**, choose the newest playtest, and follow that release's instructions for Windows or Linux.
 
