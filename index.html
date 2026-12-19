@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Play Minecat in your browser. Mine ore, haul it home, and outfit a cat for the next shift.">
   <title>Play Minecat</title>
-  <link rel="icon" href="./index.icon.png">
+  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+3d44ee7">
+  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+3d44ee7">
   <style>
     :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #0b1112; color: #f6ead4; }
     body { margin: 0; overflow: hidden; overscroll-behavior: none; }
@@ -73,7 +74,7 @@
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+839a8a9">
+  <main id="stage" data-build="0.58.3+3d44ee7">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
@@ -172,7 +173,7 @@
       play.addEventListener('click', async () => {
         play.disabled = true;
         message.textContent = 'Loading Minecat…';
-        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":42881904,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":43060712,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
         const engine = new Engine(config);
         try {
           canvas.hidden = false;
