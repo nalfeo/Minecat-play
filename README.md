@@ -4,9 +4,11 @@ Mine ore, haul it home, and outfit a cat for the next shift. The playtest covers
 
 ## Play
 
-[Play Minecat in your browser](https://nalfeo.github.io/Minecat-play/). Use a browser with WebGL 2. Choose **Enter the mine** on the illustrated splash, then set up your prospector. To play as the silver kitten, select **Aster** under **Coat color**. The on-screen controls appear automatically for touch-only play. Landscape gives them more room. Hold **Mine** and steer with the left stick. Tap **Menu** for tools, speed, and saves, or **Pause** to stop play. With desktop input, click the pick icon or press **F2** to open **CPU** and **Speed**. On a controller, open Survey and press **Start**.
+[Play Minecat in your browser](https://nalfeo.github.io/Minecat-play/). Use a browser with WebGL 2. Choose **Enter the mine** on the illustrated splash, then set up your prospector. To play as the silver kitten, select **Aster** under **Coat color**. The on-screen controls appear automatically for touch-only play. Landscape gives them more room. Underground, hold **Mine** and steer with the left stick. Tap **Menu** for tools, speed, and saves, or **Pause** to stop play. With desktop input, click **Menu** or press **F2** to open **CPU** and **Speed**. On a controller, hold **X / Square** or the right trigger to mine. Open Survey and press **Start** for session controls.
 
-Current browser build **0.58.3+2fa49c2**.
+The ring around your backpack fills as you collect ore. Select a full pack or empty stamina meter to confirm a trip home. At the trading post, choose **Sell, rest & shop** or press controller **Y**.
+
+Current browser build **0.58.3+99d1225**.
 
 Phones and tablets keep a recovery checkpoint about once a minute during play. Reopen the expedition to resume from it. **Menu → Load** discards recovered progress and returns to your manual save. **Menu → Save** keeps your current progress.
 
