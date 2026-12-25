@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Play Minecat in your browser. Mine ore, haul it home, and outfit a cat for the next shift.">
   <title>Play Minecat</title>
-  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+a1c7488">
-  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+a1c7488">
+  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+2fa49c2">
+  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+2fa49c2">
   <style>
     :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #0b1112; color: #f6ead4; }
-    body { margin: 0; overflow: hidden; overscroll-behavior: none; }
+    html, body { margin: 0; overflow: hidden; overscroll-behavior: none; }
     #stage {
       box-sizing: border-box;
       display: grid;
@@ -19,6 +19,7 @@
       height: 100dvh;
       padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
       container-type: size;
+      touch-action: none;
     }
     canvas {
       display: block;
@@ -49,6 +50,7 @@
       padding: .5rem 1rem;
     }
     #status:empty, #play:disabled { display: none; }
+    #sharing:not([hidden]) { padding: .55rem; background: #091617ed; border-radius: .4rem; }
     @media (orientation: portrait) {
       #launch { background-position: 80% center; }
     }
@@ -74,15 +76,140 @@
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+a1c7488">
+  <main id="stage" data-build="0.58.3+2fa49c2">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
+      <label id="sharing" hidden><input id="diagnostics" type="checkbox"> Share crash and error reports with Sentry</label>
       <p id="status" role="status">Loading the browser player…</p>
       <p id="rotate">Rotate for larger controls</p>
       <noscript>Enable JavaScript to play Minecat.</noscript>
     </div>
   </main>
+  <script>
+    // Inlined into the launcher before Godot loads. Never forward console text,
+// exception messages, URLs, player identifiers or checkpoint data.
+const diagnostics = (() => {
+  const endpoint = 'https://o4512329777676288.ingest.us.sentry.io/api/4512329781477376/envelope/?sentry_version=7&sentry_key=83e0c46b0299f289dda4e1a8fe67dc7a';
+  const release = 'minecat@2fa49c247c8906b2a4d15fe1e36ecaeada47712d';
+  const choice = document.getElementById('diagnostics');
+  const preference = 'minecat.share-errors.v1';
+  const marker = 'minecat.active.v1';
+  const seen = new Set();
+  let phase = 'launcher';
+  let enabled = false;
+  let paused = false;
+  let leaving = false;
+
+  function store(area, key, value) {
+    try {
+      if (value === undefined) return window[area].getItem(key);
+      if (value === null) window[area].removeItem(key);
+      else window[area].setItem(key, value);
+    } catch { /* Restricted storage must not prevent play. */ }
+  }
+
+  function active() {
+    return phase === 'loading' || phase === 'running';
+  }
+
+  function mark() {
+    store('sessionStorage', marker, enabled && active() && !leaving ?
+      JSON.stringify({ release, phase, time: Date.now(), hidden: document.hidden }) : null);
+  }
+
+  async function send(body) {
+    try {
+      const result = await fetch(endpoint, {
+        method: 'POST', body, keepalive: true, credentials: 'omit',
+        referrerPolicy: 'no-referrer', redirect: 'error',
+      });
+      if (result.status === 429) paused = true;
+    } catch { /* Do not turn a failed upload into another error. */ }
+  }
+
+  function report(kind, frames = [], previous = null) {
+    if (!enabled || paused || seen.size >= 10) return;
+    try {
+      const location = frames.at(-1);
+      const fingerprint = ['minecat', kind];
+      if (location) fingerprint.push(location.filename, String(location.lineno));
+      const key = fingerprint.join('|');
+      if (seen.has(key)) return;
+      seen.add(key);
+      const id = crypto.randomUUID().replaceAll('-', '');
+      const sent = new Date().toISOString();
+      const event = {
+        event_id: id, timestamp: sent, release: previous?.release || release,
+        environment: 'playtest', platform: 'javascript', fingerprint,
+        level: previous ? 'warning' : 'error',
+        tags: { game: 'minecat', phase: previous?.phase || phase,
+          touch: String(navigator.maxTouchPoints > 0),
+          hidden: String(previous?.hidden ?? document.hidden) },
+        exception: { values: [{ type: kind, value: 'Minecat ' + kind,
+          ...(location ? { stacktrace: { frames } } : {}) }] },
+      };
+      send([JSON.stringify({event_id: id, sent_at: sent}), '{"type":"event"}',
+        JSON.stringify(event), ''].join('\n'));
+    } catch { /* Reporting must never break the launcher. */ }
+  }
+
+  // A killed renderer may never run an error handler. Only infer an
+  // interruption in this tab, and never classify it as a confirmed crash.
+  function previousSession() {
+    const raw = store('sessionStorage', marker);
+    store('sessionStorage', marker, null);
+    if (!enabled || !raw) return;
+    try {
+      const last = JSON.parse(raw);
+      if (/^minecat@[a-f0-9]{40}$/.test(last.release) &&
+          ['loading', 'running'].includes(last.phase) && typeof last.hidden === 'boolean' &&
+          Date.now() - last.time < 86400000) {
+        report(document.wasDiscarded ? 'TabDiscarded' : 'UnconfirmedInterruption', [], last);
+      }
+    } catch { /* Ignore damaged markers. */ }
+  }
+
+  if (endpoint) {
+    document.getElementById('sharing').hidden = false;
+    choice.checked = enabled = store('localStorage', preference) === 'yes';
+    choice.addEventListener('change', () => {
+      enabled = choice.checked;
+      store('localStorage', preference, enabled ? 'yes' : 'no');
+      mark();
+    });
+    previousSession();
+    // Some browsers fire visibilitychange after pagehide on normal reload.
+    window.addEventListener('pagehide', () => { leaving = true; mark(); });
+    window.addEventListener('pageshow', () => { leaving = false; mark(); });
+    document.addEventListener('visibilitychange', mark);
+    window.addEventListener('error', e => report(e.error instanceof WebAssembly.RuntimeError ?
+      'WasmRuntimeError' : 'JavaScriptError'));
+    window.addEventListener('unhandledrejection', () => report('UnhandledRejection'));
+    document.getElementById('canvas').addEventListener('webglcontextlost', () => report('WebGLContextLost'));
+  }
+
+  return {
+    report,
+    start() { phase = 'loading'; choice.disabled = true; mark(); },
+    running() { phase = 'running'; mark(); },
+    stop(reason) {
+      if (reason) report(reason);
+      phase = 'stopped';
+      choice.disabled = false;
+      mark();
+    },
+    stderr(...args) {
+      console.error(...args);
+      if (/out of memory|cannot enlarge memory/i.test(String(args[0]))) report('OutOfMemory');
+      else if (/^Aborted\b/.test(String(args[0]))) report('WasmAbort');
+    },
+    get enabled() { return enabled; },
+  };
+})();
+window.minecatDiagnostics = diagnostics;
+
+  </script>
   <script src="index.js"></script>
   <script>
     const canvas = document.getElementById('canvas');
@@ -164,18 +291,21 @@
     }
 
     if (typeof Engine === 'undefined') {
+      diagnostics.report('PlayerUnavailable');
       message.textContent = 'The browser player could not load. Reload the page to try again.';
     } else if (!Engine.isWebGLAvailable(2)) {
+      diagnostics.report('WebGLUnavailable');
       message.textContent = 'Minecat needs a browser with WebGL 2 enabled.';
     } else {
       play.disabled = false;
       message.textContent = '';
       play.addEventListener('click', async () => {
         play.disabled = true;
+        diagnostics.start();
         message.textContent = 'Loading Minecat…';
-        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":44747116,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
-        const engine = new Engine(config);
+        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":44751000,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
         try {
+          const engine = new Engine({ ...config, onPrintError: diagnostics.stderr });
           canvas.hidden = false;
           const options = {
             canvas,
@@ -183,6 +313,7 @@
               if (total > 0) message.textContent = `Loading Minecat… ${Math.floor(100 * current / total)}%`;
             },
             onExit(code) {
+              diagnostics.stop(code === 0 ? '' : 'UnexpectedExit');
               canvas.hidden = true;
               launch.hidden = false;
               play.disabled = false;
@@ -202,9 +333,11 @@
           } else {
             await engine.startGame(options);
           }
+          diagnostics.running();
           launch.hidden = true;
           canvas.focus();
         } catch (error) {
+          diagnostics.stop('StartupFailed');
           console.error(error);
           canvas.hidden = true;
           message.textContent = 'Minecat could not start. Reload the page to try again.';
