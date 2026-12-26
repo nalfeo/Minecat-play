@@ -8,7 +8,7 @@ Mine ore, haul it home, and outfit a cat for the next shift. The playtest covers
 
 The ring around your backpack fills as you collect ore. Select a full pack or empty stamina meter to confirm a trip home. At the trading post, choose **Sell, rest & shop** or press controller **Y**.
 
-Current browser build **0.58.3+99d1225**.
+Current browser build **0.58.3+78b5617**.
 
 Phones and tablets keep a recovery checkpoint about once a minute during play. Reopen the expedition to resume from it. **Menu → Load** discards recovered progress and returns to your manual save. **Menu → Save** keeps your current progress.
 
