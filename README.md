@@ -8,7 +8,7 @@ Mine ore, haul it home, and outfit a cat for the next shift. The playtest covers
 
 The ring around your backpack fills as you collect ore. Select a full pack or empty stamina meter to confirm a trip home. At the trading post, choose **Sell, rest & shop** or press controller **Y**.
 
-Current browser build **0.58.3+78b5617**.
+Current browser build **0.58.3+f72c744**. The Ironstone chain chamber has moved. **Start a new campaign** to play this build. Saves from earlier builds are incompatible.
 
 Phones and tablets keep a recovery checkpoint about once a minute during play. Reopen the expedition to resume from it. **Menu → Load** discards recovered progress and returns to your manual save. **Menu → Save** keeps your current progress.
 
