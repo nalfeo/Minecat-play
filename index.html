@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Minecat">
-  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+41b375a">
-  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+41b375a">
+  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+ad16d5b">
+  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+ad16d5b">
   <style>
     :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #0b1112; color: #f6ead4; }
     html, body { margin: 0; overflow: hidden; overscroll-behavior: none; }
@@ -79,13 +79,14 @@
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+41b375a">
+  <main id="stage" data-build="0.58.3+ad16d5b">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
 
       <p id="status" role="status">Loading the browser player…</p>
       <p id="offline" role="status">Preparing offline play…</p>
+      <button id="retry" hidden>Retry download</button>
       <p id="rotate">Rotate for larger controls</p>
       <noscript>Enable JavaScript to play Minecat.</noscript>
     </div>
@@ -95,7 +96,7 @@
 // exception messages, URLs, player identifiers or checkpoint data.
 const diagnostics = (() => {
   const endpoint = 'https://o4512329777676288.ingest.us.sentry.io/api/4512329781477376/envelope/?sentry_version=7&sentry_key=83e0c46b0299f289dda4e1a8fe67dc7a';
-  const release = 'minecat@41b375a1b8589c9096acb9cb56b40dc681a154ab';
+  const release = 'minecat@ad16d5b8907079f1efbc70fa5a766153ff5b0db6';
   const marker = 'minecat.active.v1';
   const seen = new Set();
   let phase = 'launcher';
@@ -304,15 +305,25 @@ const diagnostics = (() => {
 window.minecatDiagnostics = diagnostics;
 
   </script>
+  <script>
+    const retry = document.getElementById('retry');
+    retry.onclick = () => location.reload();
+    const playerTimeout = setTimeout(() => {
+      document.getElementById('status').textContent = 'The player is taking a while. Check your connection and retry.';
+      retry.hidden = false;
+    }, 15000);
+  </script>
   <script src="index.js"></script>
   <script>
+    clearTimeout(playerTimeout);
+    retry.hidden = true;
     const canvas = document.getElementById('canvas');
     const launch = document.getElementById('launch');
     const play = document.getElementById('play');
     const message = document.getElementById('status');
     const offline = document.getElementById('offline');
 
-    async function prepareOffline() {
+    async function prepareOffline(progress) {
       if (!navigator.serviceWorker) return false;
       // An installed game can start even when registration checks cannot reach Pages.
       const registration = navigator.serviceWorker.register('./offline.js', { updateViaCache: 'none' });
@@ -334,13 +345,33 @@ window.minecatDiagnostics = diagnostics;
       }
       return new Promise(resolve => {
         const channel = new MessageChannel();
-        channel.port1.onmessage = event => resolve(event.data);
+        channel.port1.onmessage = ({ data }) => {
+          if (typeof data === 'boolean') {
+            channel.port1.close();
+            resolve(data);
+          } else {
+            progress(data);
+          }
+        };
         worker.postMessage('prepare-offline', [channel.port2]);
       });
     }
 
-    const prepared = prepareOffline().catch(() => false).then(ready => {
-      offline.textContent = ready ? 'Ready offline' : 'Offline play unavailable. Reload online to retry.';
+    let offlineTimer;
+    function offlineProgress({ saved, total } = {}) {
+      clearTimeout(offlineTimer);
+      if (total) offline.textContent = `Saving for offline play… ${saved} of ${total} files`;
+      offlineTimer = setTimeout(() => {
+        offline.textContent = 'Offline download is slow. You can play online or retry.';
+        retry.hidden = false;
+      }, 20000);
+    }
+    offlineProgress();
+    prepareOffline(offlineProgress).catch(() => false).then(ready => {
+      clearTimeout(offlineTimer);
+      offline.textContent = ready ? 'Ready offline' : 'Offline download incomplete. Reconnect and retry.';
+      if (!ready) retry.hidden = false;
+      else if (!play.disabled) retry.hidden = true;
     });
     const packParts = JSON.parse('[]');
     const touchPointer = matchMedia('(pointer: coarse) and (hover: none)');
@@ -417,6 +448,7 @@ window.minecatDiagnostics = diagnostics;
     }
 
     if (typeof Engine === 'undefined') {
+      retry.hidden = false;
       diagnostics.report('PlayerUnavailable');
       message.textContent = 'The browser player could not load. Reload the page to try again.';
     } else if (!Engine.isWebGLAvailable(2)) {
@@ -428,9 +460,9 @@ window.minecatDiagnostics = diagnostics;
       play.addEventListener('click', async () => {
         play.disabled = true;
         diagnostics.start();
-        // Reuse the first download instead of fetching the pack twice.
+        // Start in the click handler even if offline installation is stalled.
         message.textContent = 'Loading Minecat…';
-        await Promise.race([prepared, new Promise(resolve => setTimeout(resolve, 30000))]);
+        const slowStart = setTimeout(() => { retry.hidden = false; }, 20000);
         const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":45696480,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
         try {
           const engine = new Engine({ ...config, onPrintError: diagnostics.stderr });
@@ -462,9 +494,12 @@ window.minecatDiagnostics = diagnostics;
             await engine.startGame(options);
           }
           diagnostics.running();
+          clearTimeout(slowStart);
           launch.hidden = true;
           canvas.focus();
         } catch (error) {
+          clearTimeout(slowStart);
+          retry.hidden = false;
           diagnostics.stop('StartupFailed');
           console.error(error);
           canvas.hidden = true;
