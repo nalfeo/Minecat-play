@@ -8,7 +8,7 @@ Mine ore, haul it home, and outfit a cat for the next shift. The playtest covers
 
 The ring around your backpack fills as you collect ore. Select a full pack or empty stamina meter to confirm a trip home. At the trading post, choose **Sell, rest & shop** or press controller **Y**.
 
-Current browser build **0.58.3+41b375a** supports offline play. On iPhone or iPad, use **Share → Add to Home Screen** in Safari. Open Minecat from the shortcut while online and wait for **Ready offline** before switching to airplane mode. Use the same shortcut for your saves. If the device clears site data, open it online again to download the game.
+Current browser build **0.58.3+ad16d5b** lets you play while the offline download runs. If it stops, reconnect and select **Retry download**. On iPhone or iPad, use **Share → Add to Home Screen** in Safari. Open Minecat from the shortcut while online and wait for **Ready offline** before switching to airplane mode. Use the same shortcut for your saves. If the device clears site data, open it online again to download the game.
 
 This build also reduces sand and improves movement in tight tunnels. Hold Down near a narrow shaft to line up with the opening. You can spot the buried chains before accepting the job. Visit the merchant in town to arrange retrieval. If your save predates **0.58.3+f72c744**, **start a new campaign** because the Ironstone chain chamber moved.
 
