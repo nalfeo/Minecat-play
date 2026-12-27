@@ -5,8 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Play Minecat in your browser. Mine ore, haul it home, and outfit a cat for the next shift.">
   <title>Play Minecat</title>
-  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+e4e0a62">
-  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+e4e0a62">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Minecat">
+  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+41b375a">
+  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+41b375a">
   <style>
     :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #0b1112; color: #f6ead4; }
     html, body { margin: 0; overflow: hidden; overscroll-behavior: none; }
@@ -76,12 +79,13 @@
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+e4e0a62">
+  <main id="stage" data-build="0.58.3+41b375a">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
 
       <p id="status" role="status">Loading the browser player…</p>
+      <p id="offline" role="status">Preparing offline play…</p>
       <p id="rotate">Rotate for larger controls</p>
       <noscript>Enable JavaScript to play Minecat.</noscript>
     </div>
@@ -91,7 +95,7 @@
 // exception messages, URLs, player identifiers or checkpoint data.
 const diagnostics = (() => {
   const endpoint = 'https://o4512329777676288.ingest.us.sentry.io/api/4512329781477376/envelope/?sentry_version=7&sentry_key=83e0c46b0299f289dda4e1a8fe67dc7a';
-  const release = 'minecat@e4e0a628bde67ba3dd6f591e39a959dfb5cbffb8';
+  const release = 'minecat@41b375a1b8589c9096acb9cb56b40dc681a154ab';
   const marker = 'minecat.active.v1';
   const seen = new Set();
   let phase = 'launcher';
@@ -306,6 +310,38 @@ window.minecatDiagnostics = diagnostics;
     const launch = document.getElementById('launch');
     const play = document.getElementById('play');
     const message = document.getElementById('status');
+    const offline = document.getElementById('offline');
+
+    async function prepareOffline() {
+      if (!navigator.serviceWorker) return false;
+      // An installed game can start even when registration checks cannot reach Pages.
+      const registration = navigator.serviceWorker.register('./offline.js', { updateViaCache: 'none' });
+      let worker = navigator.serviceWorker.controller;
+      if (worker) {
+        registration.catch(() => {});
+      } else {
+        const result = await registration;
+        worker = result.active || result.installing || result.waiting;
+        if (!worker) return false;
+        await new Promise((resolve, reject) => {
+          function check() {
+            if (worker.state === 'activated') resolve();
+            if (worker.state === 'redundant') reject(new Error('Offline installation failed'));
+          }
+          worker.addEventListener('statechange', check);
+          check();
+        });
+      }
+      return new Promise(resolve => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = event => resolve(event.data);
+        worker.postMessage('prepare-offline', [channel.port2]);
+      });
+    }
+
+    const prepared = prepareOffline().catch(() => false).then(ready => {
+      offline.textContent = ready ? 'Ready offline' : 'Offline play unavailable. Reload online to retry.';
+    });
     const packParts = JSON.parse('[]');
     const touchPointer = matchMedia('(pointer: coarse) and (hover: none)');
     const finePointer = matchMedia('(any-pointer: fine), (any-hover: hover)');
@@ -392,7 +428,9 @@ window.minecatDiagnostics = diagnostics;
       play.addEventListener('click', async () => {
         play.disabled = true;
         diagnostics.start();
+        // Reuse the first download instead of fetching the pack twice.
         message.textContent = 'Loading Minecat…';
+        await Promise.race([prepared, new Promise(resolve => setTimeout(resolve, 30000))]);
         const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":45696480,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
         try {
           const engine = new Engine({ ...config, onPrintError: diagnostics.stderr });

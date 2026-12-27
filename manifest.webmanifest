@@ -1,0 +1,10 @@
+{
+  "name": "Minecat",
+  "short_name": "Minecat",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111f21",
+  "theme_color": "#111f21",
+  "icons": [{ "src": "./index.icon.png", "type": "image/png" }]
+}
