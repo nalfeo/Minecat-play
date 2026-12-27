@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Play Minecat in your browser. Mine ore, haul it home, and outfit a cat for the next shift.">
   <title>Play Minecat</title>
-  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+e5d0911">
-  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+e5d0911">
+  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+e4e0a62">
+  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+e4e0a62">
   <style>
     :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #0b1112; color: #f6ead4; }
     html, body { margin: 0; overflow: hidden; overscroll-behavior: none; }
@@ -50,7 +50,7 @@
       padding: .5rem 1rem;
     }
     #status:empty, #play:disabled { display: none; }
-    #sharing:not([hidden]) { padding: .55rem; background: #091617ed; border-radius: .4rem; }
+
     @media (orientation: portrait) {
       #launch { background-position: 80% center; }
     }
@@ -76,11 +76,11 @@
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+e5d0911">
+  <main id="stage" data-build="0.58.3+e4e0a62">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
-      <label id="sharing" hidden><input id="diagnostics" type="checkbox"> Share crash and error reports with Sentry</label>
+
       <p id="status" role="status">Loading the browser player…</p>
       <p id="rotate">Rotate for larger controls</p>
       <noscript>Enable JavaScript to play Minecat.</noscript>
@@ -91,15 +91,86 @@
 // exception messages, URLs, player identifiers or checkpoint data.
 const diagnostics = (() => {
   const endpoint = 'https://o4512329777676288.ingest.us.sentry.io/api/4512329781477376/envelope/?sentry_version=7&sentry_key=83e0c46b0299f289dda4e1a8fe67dc7a';
-  const release = 'minecat@e5d0911a6139d5ce2e21d8e8396d9ddb844319c8';
-  const choice = document.getElementById('diagnostics');
-  const preference = 'minecat.share-errors.v1';
+  const release = 'minecat@e4e0a628bde67ba3dd6f591e39a959dfb5cbffb8';
   const marker = 'minecat.active.v1';
   const seen = new Set();
   let phase = 'launcher';
-  let enabled = false;
+  const enabled = Boolean(endpoint);
   let paused = false;
   let leaving = false;
+  const history = [];
+  const retry = [];
+  let slowIntervals = 0;
+  const metrics = ['tick', 'depth', 'zone', 'crew', 'pending_sand', 'settled_sand',
+    'sand_revision', 'cuts', 'surveyed', 'fps', 'max_frame_ms', 'interval_ms',
+    'engine_mb', 'js_heap_mb', 'js_limit_mb', 'draw_calls'];
+  const kinds = new Set(['JavaScriptError', 'WasmRuntimeError', 'UnhandledRejection',
+    'GodotScriptError', 'GodotError', 'WebGLContextLost', 'OutOfMemory', 'WasmAbort',
+    'RecoverySaveFailed', 'StartupFailed', 'UnexpectedExit', 'PlayerUnavailable',
+    'WebGLUnavailable', 'SustainedLowFPS', 'TabDiscarded', 'UnconfirmedInterruption']);
+
+  // Rebuild from an allowlist even when reading an old or modified tab marker.
+  function cleanSample(row) {
+    const data = {};
+    for (const key of metrics) {
+      if (Number.isSafeInteger(row[key]) && row[key] >= 0) data[key] = row[key];
+    }
+    if (['manual', 'auto', 'map', 'menu'].includes(row.mode)) data.mode = row.mode;
+    if (['ground', 'fall', 'jump', 'climb'].includes(row.motion)) data.motion = row.motion;
+    return data;
+  }
+
+  function cleanEntry(row) {
+    if (!row || !Number.isSafeInteger(row.time) || row.time > Date.now() ||
+        row.time < Date.now() - 86400000) return [];
+    const entry = {time: row.time, hidden: row.hidden === true};
+    if (row.action === 'sample') return [{...entry, action: 'sample', ...cleanSample(row)}];
+    if (['begin', 'saved', 'failed', 'visible', 'hidden'].includes(row.action) ||
+        kinds.has(row.action)) return [{...entry, action: row.action}];
+    return [];
+  }
+
+  function record(action, data = {}) {
+    if (!enabled || !active() || leaving) return;
+    history.push({time: Date.now(), hidden: document.hidden, action, ...data});
+    if (history.length > 16) history.shift();
+    mark();
+  }
+
+  function sample(row) {
+    const data = cleanSample(row);
+    try {
+      const heap = window.performance?.memory;
+      if (heap && Number.isFinite(heap.usedJSHeapSize) && Number.isFinite(heap.jsHeapSizeLimit)) {
+        data.js_heap_mb = Math.round(heap.usedJSHeapSize / 1048576);
+        data.js_limit_mb = Math.round(heap.jsHeapSizeLimit / 1048576);
+      }
+    } catch { /* Optional browser counters. */ }
+    record('sample', data);
+    const playing = phase === 'running' && !leaving && !document.hidden &&
+      ['manual', 'auto'].includes(data.mode) && data.interval_ms >= 2000;
+    slowIntervals = playing && data.fps < 15 ? slowIntervals + 1 : 0;
+    if (slowIntervals === 3) report('SustainedLowFPS');
+  }
+
+  // Retain numeric offsets only. Browser stacks can contain private URLs.
+  function browserFrames(error, event) {
+    const frames = [];
+    try {
+      if (typeof error?.stack === 'string') {
+        for (const match of error.stack.slice(0, 4096).matchAll(/wasm-function\[(\d{1,8})\]:0x([a-f0-9]{1,8})/gi)) {
+          frames.unshift({filename: 'minecat.wasm', function: 'wasm-function[' + match[1] + ']',
+            lineno: parseInt(match[2], 16)});
+          if (frames.length === 8) break;
+        }
+      }
+      if (!frames.length && Number.isSafeInteger(event?.lineno) && event.lineno > 0) {
+        frames.push({filename: 'browser', lineno: event.lineno,
+          colno: Number.isSafeInteger(event.colno) ? event.colno : 0});
+      }
+    } catch { /* A rejection can hold an arbitrary object. */ }
+    return frames;
+  }
 
   function store(area, key, value) {
     try {
@@ -115,21 +186,23 @@ const diagnostics = (() => {
 
   function mark() {
     store('sessionStorage', marker, enabled && active() && !leaving ?
-      JSON.stringify({ release, phase, time: Date.now(), hidden: document.hidden }) : null);
+      JSON.stringify({ release, phase, time: Date.now(), hidden: document.hidden, history }) : null);
   }
 
-  async function send(body) {
+  async function send(body, retryable = true) {
     try {
       const result = await fetch(endpoint, {
         method: 'POST', body, keepalive: true, credentials: 'omit',
         referrerPolicy: 'no-referrer', redirect: 'error',
       });
       if (result.status === 429) paused = true;
-    } catch { /* Do not turn a failed upload into another error. */ }
+      if (result.status < 500) return;
+    } catch { /* Retry once on reconnect while this tab survives. */ }
+    if (retryable && retry.length < 4) retry.push(body);
   }
 
   function report(kind, frames = [], previous = null) {
-    if (!enabled || paused || seen.size >= 10) return;
+    if (!enabled || !kinds.has(kind) || paused || seen.size >= 10) return;
     try {
       const location = frames.at(-1);
       const fingerprint = ['minecat', kind];
@@ -137,15 +210,26 @@ const diagnostics = (() => {
       const key = fingerprint.join('|');
       if (seen.has(key)) return;
       seen.add(key);
+      if (!previous) record(kind);
+      const rows = previous ? previous.history : history;
+      const latest = rows.filter(row => row.action === 'sample').at(-1);
       const id = crypto.randomUUID().replaceAll('-', '');
       const sent = new Date().toISOString();
       const event = {
         event_id: id, timestamp: sent, release: previous?.release || release,
         environment: 'playtest', platform: 'javascript', fingerprint,
-        level: previous ? 'warning' : 'error',
+        level: previous || kind === 'SustainedLowFPS' ? 'warning' : 'error',
         tags: { game: 'minecat', phase: previous?.phase || phase,
           touch: String(navigator.maxTouchPoints > 0),
           hidden: String(previous?.hidden ?? document.hidden) },
+        contexts: { minecat: {
+          ...(latest ? cleanSample(latest) : {}),
+          ...(previous ? {marker_age_ms: Date.now() - previous.time} : {}),
+          ...(latest ? {sample_age_ms: (previous?.time ?? Date.now()) - latest.time} : {}),
+        } },
+        breadcrumbs: rows.map(({time, action, ...data}) => ({
+          timestamp: time / 1000, category: 'minecat', message: action, data,
+        })),
         exception: { values: [{ type: kind, value: 'Minecat ' + kind,
           ...(location ? { stacktrace: { frames } } : {}) }] },
       };
@@ -162,41 +246,47 @@ const diagnostics = (() => {
     if (!enabled || !raw) return;
     try {
       const last = JSON.parse(raw);
-      if (/^minecat@[a-f0-9]{40}$/.test(last.release) &&
+      if (typeof last.release === 'string' && /^minecat@[a-f0-9]{40}$/.test(last.release) &&
           ['loading', 'running'].includes(last.phase) && typeof last.hidden === 'boolean' &&
-          Date.now() - last.time < 86400000) {
+          Number.isSafeInteger(last.time) && last.time <= Date.now() && Date.now() - last.time < 86400000) {
+        last.history = Array.isArray(last.history) ?
+          last.history.slice(-16).flatMap(cleanEntry).filter(row => row.time <= last.time) : [];
         report(document.wasDiscarded ? 'TabDiscarded' : 'UnconfirmedInterruption', [], last);
       }
     } catch { /* Ignore damaged markers. */ }
   }
 
   if (endpoint) {
-    document.getElementById('sharing').hidden = false;
-    choice.checked = enabled = store('localStorage', preference) === 'yes';
-    choice.addEventListener('change', () => {
-      enabled = choice.checked;
-      store('localStorage', preference, enabled ? 'yes' : 'no');
-      mark();
-    });
     previousSession();
     // Some browsers fire visibilitychange after pagehide on normal reload.
     window.addEventListener('pagehide', () => { leaving = true; mark(); });
     window.addEventListener('pageshow', () => { leaving = false; mark(); });
-    document.addEventListener('visibilitychange', mark);
+    document.addEventListener('visibilitychange', () => {
+      slowIntervals = 0;
+      record(document.hidden ? 'hidden' : 'visible');
+    });
+    window.addEventListener('online', () => {
+      if (!paused) for (const body of retry.splice(0)) send(body, false);
+    });
     window.addEventListener('error', e => report(e.error instanceof WebAssembly.RuntimeError ?
-      'WasmRuntimeError' : 'JavaScriptError'));
-    window.addEventListener('unhandledrejection', () => report('UnhandledRejection'));
+      'WasmRuntimeError' : 'JavaScriptError', browserFrames(e.error, e)));
+    window.addEventListener('unhandledrejection', e => report('UnhandledRejection', browserFrames(e.reason)));
     document.getElementById('canvas').addEventListener('webglcontextlost', () => report('WebGLContextLost'));
   }
 
   return {
-    report,
-    start() { phase = 'loading'; choice.disabled = true; mark(); },
+    report: (kind, frames) => report(kind, frames),
+    sample,
+    checkpoint(stage) {
+      if (!['begin', 'saved', 'failed'].includes(stage)) return;
+      record(stage);
+      if (stage === 'failed') report('RecoverySaveFailed');
+    },
+    start() { history.length = 0; slowIntervals = 0; phase = 'loading'; mark(); },
     running() { phase = 'running'; mark(); },
     stop(reason) {
       if (reason) report(reason);
       phase = 'stopped';
-      choice.disabled = false;
       mark();
     },
     stderr(...args) {
@@ -303,7 +393,7 @@ window.minecatDiagnostics = diagnostics;
         play.disabled = true;
         diagnostics.start();
         message.textContent = 'Loading Minecat…';
-        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":45693200,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":45696480,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
         try {
           const engine = new Engine({ ...config, onPrintError: diagnostics.stderr });
           canvas.hidden = false;
