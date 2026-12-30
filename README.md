@@ -8,9 +8,11 @@ Mine ore, haul it home, and outfit a cat for the next shift. The playtest covers
 
 The ring around your backpack fills as you collect ore. Select a full pack or empty stamina meter to confirm a trip home. At the trading post, choose **Sell, rest & shop** or press controller **Y**.
 
-Current browser build **0.58.3+ad16d5b** lets you play while the offline download runs. If it stops, reconnect and select **Retry download**. On iPhone or iPad, use **Share → Add to Home Screen** in Safari. Open Minecat from the shortcut while online and wait for **Ready offline** before switching to airplane mode. Use the same shortcut for your saves. If the device clears site data, open it online again to download the game.
+Browser build **0.58.3+15f40f3** divides each terrain cell into a 4 × 4 grid. Your pick and the crew’s picks carve curved cuts. The drill bores a narrower channel with rounded edges. Sand rolls downhill and settles into wider piles, and lamplight softens around obstructions. New mines have broader soil patches. Existing expeditions keep their original geology.
 
-This build also reduces sand and improves movement in tight tunnels. Hold Down near a narrow shaft to line up with the opening. You can spot the buried chains before accepting the job. Visit the merchant in town to arrange retrieval. If your save predates **0.58.3+f72c744**, **start a new campaign** because the Ironstone chain chamber moved.
+You can play while the offline download runs. If it stops, reconnect and select **Retry download**. On iPhone or iPad, use **Share → Add to Home Screen** in Safari. Open Minecat from the shortcut while online and wait for **Ready offline** before switching to airplane mode. Use the same shortcut for your saves. If the device clears site data, open it online again to download the game.
+
+Hold Down near a narrow shaft to line up with the opening. You can spot the buried chains before accepting the job. Visit the merchant in town to arrange retrieval. If your save predates **0.58.3+f72c744**, **start a new campaign** because the Ironstone chain chamber moved.
 
 Phones and tablets keep a recovery checkpoint about once a minute during play. Reopen the expedition to resume from it. **Menu → Load** discards recovered progress and returns to your manual save. **Menu → Save** keeps your current progress.
 
