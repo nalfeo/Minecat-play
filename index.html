@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Minecat">
-  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+ad16d5b">
-  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+ad16d5b">
+  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+15f40f3">
+  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+15f40f3">
   <style>
     :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #0b1112; color: #f6ead4; }
     html, body { margin: 0; overflow: hidden; overscroll-behavior: none; }
@@ -73,16 +73,27 @@
       touch-action: manipulation;
     }
     #rotate { display: none; }
+    #exports { background:#111f21; color:inherit; border:1px solid #ae8050;
+      border-radius:.75rem; width:min(28rem, 80vw); max-height:75dvh; overflow:auto; }
+    #exports::backdrop { background:#000a; }
+    #exports h2 { margin:0; font-size:1.2rem; }
+    #exports p { margin:.75rem 0; }
+    #exports a { display:inline-flex; align-items:center; min-height:48px;
+      padding:0 .75rem; color:#ffe8bb; font-weight:bold; }
+    #exports form { text-align:right; }
+    #launch { overflow:auto; align-content:safe end; }
+    #launchLog { padding:.35rem .8rem; background:#111f21; }
     @media (pointer: coarse) and (orientation: portrait) {
       #launch.touch-only #play:enabled ~ #rotate { display: block; color: #dbccb3; }
     }
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+ad16d5b">
+  <main id="stage" data-build="0.58.3+15f40f3">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
+      <button id="launchLog">Export log</button>
 
       <p id="status" role="status">Loading the browser player…</p>
       <p id="offline" role="status">Preparing offline play…</p>
@@ -91,12 +102,23 @@
       <noscript>Enable JavaScript to play Minecat.</noscript>
     </div>
   </main>
+  <dialog id="exports" aria-labelledby="exportTitle">
+    <h2 id="exportTitle">Export Minecat files</h2>
+    <p>Recent performance, errors and checkpoint activity. No player name or save data.</p>
+    <div id="logFile"></div>
+    <section id="saveSection" hidden>
+      <p>Current progress, including your prospector name. Your saved game stays unchanged.</p>
+      <div id="saveFile"></div>
+    </section>
+    <p id="exportStatus" role="status"></p>
+    <form method="dialog"><button>Done</button></form>
+  </dialog>
   <script>
     // Inlined into the launcher before Godot loads. Never forward console text,
 // exception messages, URLs, player identifiers or checkpoint data.
 const diagnostics = (() => {
   const endpoint = 'https://o4512329777676288.ingest.us.sentry.io/api/4512329781477376/envelope/?sentry_version=7&sentry_key=83e0c46b0299f289dda4e1a8fe67dc7a';
-  const release = 'minecat@ad16d5b8907079f1efbc70fa5a766153ff5b0db6';
+  const release = 'minecat@15f40f3b9b84a6aa12eb834141cea3ed54b0c8be';
   const marker = 'minecat.active.v1';
   const seen = new Set();
   let phase = 'launcher';
@@ -104,6 +126,9 @@ const diagnostics = (() => {
   let paused = false;
   let leaving = false;
   const history = [];
+  const logKey = 'minecat.export.v1';
+  const log = [];
+  const phases = ['launcher', 'loading', 'running', 'stopped'];
   const retry = [];
   let slowIntervals = 0;
   const metrics = ['tick', 'depth', 'zone', 'crew', 'pending_sand', 'settled_sand',
@@ -125,17 +150,45 @@ const diagnostics = (() => {
     return data;
   }
 
-  function cleanEntry(row) {
+  function cleanEntry(row, local = false) {
     if (!row || !Number.isSafeInteger(row.time) || row.time > Date.now() ||
         row.time < Date.now() - 86400000) return [];
     const entry = {time: row.time, hidden: row.hidden === true};
     if (row.action === 'sample') return [{...entry, action: 'sample', ...cleanSample(row)}];
     if (['begin', 'saved', 'failed', 'visible', 'hidden'].includes(row.action) ||
-        kinds.has(row.action)) return [{...entry, action: row.action}];
+        kinds.has(row.action) || (local && row.action === 'phase')) return [{...entry, action: row.action}];
     return [];
   }
 
+  // Keep a separate rolling local log. Never attach this buffer to a report.
+  function localEntry(row) {
+    if (!row || !/^minecat@[a-f0-9]{40}$/.test(row.release) ||
+        !phases.includes(row.phase)) return [];
+    const [data] = cleanEntry(row, true);
+    if (!data) return [];
+    const entry = {...data, action:row.action, release:row.release, phase:row.phase};
+    if (Array.isArray(row.frames)) {
+      entry.frames = row.frames.slice(-16).filter(f => f && typeof f.filename === 'string' &&
+        /^(browser|minecat\.wasm|[\w-]+\.cpp|res:\/\/(view|sim)\/[\w/-]+\.gd)$/.test(f.filename) &&
+        Number.isSafeInteger(f.lineno)).map(({filename, lineno}) => ({filename, lineno}));
+    }
+    return [entry];
+  }
+
+  try {
+    log.push(...JSON.parse(store('localStorage', logKey)).slice(-120).flatMap(localEntry));
+  } catch { /* No previous log or storage unavailable. */ }
+
+  function append(action, data = {}) {
+    const last = log.at(-1);
+    if (kinds.has(action) && last?.action === action && Date.now() - last.time < 2000) return;
+    log.push(...localEntry({time:Date.now(), hidden:document.hidden, phase, release, action, ...data}));
+    if (log.length > 120) log.shift();
+    store('localStorage', logKey, JSON.stringify(log));
+  }
+
   function record(action, data = {}) {
+    if (active() && !leaving && !kinds.has(action)) append(action, data);
     if (!enabled || !active() || leaving) return;
     history.push({time: Date.now(), hidden: document.hidden, action, ...data});
     if (history.length > 16) history.shift();
@@ -207,8 +260,10 @@ const diagnostics = (() => {
   }
 
   function report(kind, frames = [], previous = null) {
-    if (!enabled || !kinds.has(kind) || paused || seen.size >= 10) return;
+    if (!kinds.has(kind)) return;
     try {
+      append(kind, {frames});
+      if (!enabled || paused || seen.size >= 10) return;
       const location = frames.at(-1);
       const fingerprint = ['minecat', kind];
       if (location) fingerprint.push(location.filename, String(location.lineno));
@@ -255,13 +310,13 @@ const diagnostics = (() => {
           ['loading', 'running'].includes(last.phase) && typeof last.hidden === 'boolean' &&
           Number.isSafeInteger(last.time) && last.time <= Date.now() && Date.now() - last.time < 86400000) {
         last.history = Array.isArray(last.history) ?
-          last.history.slice(-16).flatMap(cleanEntry).filter(row => row.time <= last.time) : [];
+          last.history.slice(-16).flatMap(row => cleanEntry(row)).filter(row => row.time <= last.time) : [];
         report(document.wasDiscarded ? 'TabDiscarded' : 'UnconfirmedInterruption', [], last);
       }
     } catch { /* Ignore damaged markers. */ }
   }
 
-  if (endpoint) {
+  {
     previousSession();
     // Some browsers fire visibilitychange after pagehide on normal reload.
     window.addEventListener('pagehide', () => { leaving = true; mark(); });
@@ -280,6 +335,8 @@ const diagnostics = (() => {
   }
 
   return {
+    exportLog: () => JSON.stringify({release, exported:new Date().toISOString(),
+      touch:navigator.maxTouchPoints > 0, entries:log}, null, 2),
     report: (kind, frames) => report(kind, frames),
     sample,
     checkpoint(stage) {
@@ -287,11 +344,12 @@ const diagnostics = (() => {
       record(stage);
       if (stage === 'failed') report('RecoverySaveFailed');
     },
-    start() { history.length = 0; slowIntervals = 0; phase = 'loading'; mark(); },
-    running() { phase = 'running'; mark(); },
+    start() { history.length = 0; slowIntervals = 0; phase = 'loading'; append('phase'); mark(); },
+    running() { phase = 'running'; append('phase'); mark(); },
     stop(reason) {
       if (reason) report(reason);
       phase = 'stopped';
+      append('phase');
       mark();
     },
     stderr(...args) {
@@ -304,6 +362,58 @@ const diagnostics = (() => {
 })();
 window.minecatDiagnostics = diagnostics;
 
+  </script>
+  <script>
+    window.minecatExports = (() => {
+      const panel = document.getElementById('exports');
+      const status = document.getElementById('exportStatus');
+      const section = document.getElementById('saveSection');
+      const urls = [];
+      function offer(id, label, file) {
+        const row = document.getElementById(id);
+        const link = document.createElement('a');
+        link.download = file.name;
+        link.href = URL.createObjectURL(file);
+        urls.push(link.href);
+        link.textContent = 'Download ' + label;
+        row.replaceChildren(link);
+        const data = { files:[file] };
+        if (!navigator.share || !navigator.canShare?.(data)) return;
+        const button = document.createElement('button');
+        button.textContent = 'Share ' + label;
+        button.onclick = async () => {
+          try { await navigator.share(data); }
+          catch (error) {
+            if (error.name !== 'AbortError') status.textContent = 'Sharing failed. Try Download instead.';
+          }
+        };
+        row.prepend(button);
+      }
+      panel.addEventListener('close', () => {
+        for (const url of urls.splice(0)) URL.revokeObjectURL(url);
+        document.getElementById('logFile').replaceChildren();
+        document.getElementById('saveFile').replaceChildren();
+        if (!document.getElementById('canvas').hidden) document.getElementById('canvas').focus();
+      });
+      function open(snapshot) {
+        if (panel.open) return;
+        const base = 'minecat-' + new Date().toISOString().replace(/[:.]/g, '-');
+        status.textContent = 'Attach downloaded files to your chat.';
+        section.hidden = true;
+        panel.showModal();
+        offer('logFile', 'log', new File([diagnostics.exportLog()], base + '-log.txt', {type:'text/plain'}));
+        if (!snapshot) return;
+        try {
+          const binary = atob(snapshot);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < bytes.length; i++) bytes[i] = binary.charCodeAt(i);
+          offer('saveFile', 'save', new File([bytes], base + '.save', {type:'application/octet-stream'}));
+          section.hidden = false;
+        } catch { status.textContent = 'Could not prepare the save. The log is still available.'; }
+      }
+      document.getElementById('launchLog').onclick = () => open();
+      return {open};
+    })();
   </script>
   <script>
     const retry = document.getElementById('retry');
@@ -463,7 +573,7 @@ window.minecatDiagnostics = diagnostics;
         // Start in the click handler even if offline installation is stalled.
         message.textContent = 'Loading Minecat…';
         const slowStart = setTimeout(() => { retry.hidden = false; }, 20000);
-        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":45696480,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":45722472,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
         try {
           const engine = new Engine({ ...config, onPrintError: diagnostics.stderr });
           canvas.hidden = false;
