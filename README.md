@@ -8,7 +8,7 @@ Mine ore, haul it home, and outfit a cat for the next shift. The playtest covers
 
 The ring around your backpack fills as you collect ore. Select a full pack or empty stamina meter to confirm a trip home. At the trading post, choose **Sell, rest & shop** or press controller **Y**.
 
-Browser build **0.58.3+15f40f3** divides each terrain cell into a 4 × 4 grid. Your pick and the crew’s picks carve curved cuts. The drill bores a narrower channel with rounded edges. Sand rolls downhill and settles into wider piles, and lamplight softens around obstructions. New mines have broader soil patches. Existing expeditions keep their original geology.
+In browser build **0.58.3+c980b88**, Go Home and the CPU can follow paths through partially mined rock on the 4 × 4 grid. The CPU favors walking over climbing and keeps mining longer with a light pack and plenty of stamina. Aim at rock to see the shape of your next pick or drill strike. Your pick and the crew’s picks carve curved cuts. The drill bores a narrower channel with rounded edges. Sand rolls downhill and settles into wider piles, and lamplight softens around obstructions. New mines have broader soil patches. Existing expeditions keep their original geology.
 
 You can play while the offline download runs. If it stops, reconnect and select **Retry download**. On iPhone or iPad, use **Share → Add to Home Screen** in Safari. Open Minecat from the shortcut while online and wait for **Ready offline** before switching to airplane mode. Use the same shortcut for your saves. If the device clears site data, open it online again to download the game.
 
