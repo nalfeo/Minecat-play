@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Minecat">
-  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+15f40f3">
-  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+15f40f3">
+  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+c980b88">
+  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+c980b88">
   <style>
     :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #0b1112; color: #f6ead4; }
     html, body { margin: 0; overflow: hidden; overscroll-behavior: none; }
@@ -89,7 +89,7 @@
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+15f40f3">
+  <main id="stage" data-build="0.58.3+c980b88">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
@@ -118,7 +118,7 @@
 // exception messages, URLs, player identifiers or checkpoint data.
 const diagnostics = (() => {
   const endpoint = 'https://o4512329777676288.ingest.us.sentry.io/api/4512329781477376/envelope/?sentry_version=7&sentry_key=83e0c46b0299f289dda4e1a8fe67dc7a';
-  const release = 'minecat@15f40f3b9b84a6aa12eb834141cea3ed54b0c8be';
+  const release = 'minecat@c980b8803a3d5ea6fb9f0879834902a71ded1f43';
   const marker = 'minecat.active.v1';
   const seen = new Set();
   let phase = 'launcher';
@@ -573,7 +573,7 @@ window.minecatDiagnostics = diagnostics;
         // Start in the click handler even if offline installation is stalled.
         message.textContent = 'Loading Minecat…';
         const slowStart = setTimeout(() => { retry.hidden = false; }, 20000);
-        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":45722472,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":45733044,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
         try {
           const engine = new Engine({ ...config, onPrintError: diagnostics.stderr });
           canvas.hidden = false;
