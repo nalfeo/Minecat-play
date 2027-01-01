@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Minecat">
-  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+c980b88">
-  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+c980b88">
+  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+9332ef2">
+  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+9332ef2">
   <style>
     :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #0b1112; color: #f6ead4; }
     html, body { margin: 0; overflow: hidden; overscroll-behavior: none; }
@@ -89,7 +89,7 @@
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+c980b88">
+  <main id="stage" data-build="0.58.3+9332ef2">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
@@ -118,7 +118,7 @@
 // exception messages, URLs, player identifiers or checkpoint data.
 const diagnostics = (() => {
   const endpoint = 'https://o4512329777676288.ingest.us.sentry.io/api/4512329781477376/envelope/?sentry_version=7&sentry_key=83e0c46b0299f289dda4e1a8fe67dc7a';
-  const release = 'minecat@c980b8803a3d5ea6fb9f0879834902a71ded1f43';
+  const release = 'minecat@9332ef20f381e46fad3fdd49d85f7fd360dbf233';
   const marker = 'minecat.active.v1';
   const seen = new Set();
   let phase = 'launcher';
@@ -423,7 +423,7 @@ window.minecatDiagnostics = diagnostics;
       retry.hidden = false;
     }, 15000);
   </script>
-  <script src="index.js"></script>
+  <script src="index.js?v=0.58.3+9332ef2"></script>
   <script>
     clearTimeout(playerTimeout);
     retry.hidden = true;
@@ -433,11 +433,40 @@ window.minecatDiagnostics = diagnostics;
     const message = document.getElementById('status');
     const offline = document.getElementById('offline');
 
+    const workers = navigator.serviceWorker;
+    const original = workers?.controller;
+    const registration = workers?.register('./offline.js', { updateViaCache: 'none' });
+    let playing = false;
+    let reloading = false;
+    function refreshLauncher() {
+      if (!original || playing || reloading || !workers.controller || workers.controller === original) return;
+      reloading = true;
+      play.disabled = true;
+      message.textContent = 'Opening updated Minecat…';
+      location.reload();
+    }
+    workers?.addEventListener('controllerchange', refreshLauncher);
+
+    async function checkUpdate() {
+      const reg = await registration;
+      if (!reg.installing && !reg.waiting) await reg.update();
+      const next = reg.installing || reg.waiting;
+      if (next) {
+        if (!playing) message.textContent = 'Updating Minecat…';
+        await new Promise(resolve => {
+          function check() {
+            if (next.state === 'activated' || next.state === 'redundant') resolve();
+          }
+          next.addEventListener('statechange', check);
+          check();
+        });
+      }
+      refreshLauncher();
+    }
+
     async function prepareOffline(progress) {
-      if (!navigator.serviceWorker) return false;
-      // An installed game can start even when registration checks cannot reach Pages.
-      const registration = navigator.serviceWorker.register('./offline.js', { updateViaCache: 'none' });
-      let worker = navigator.serviceWorker.controller;
+      if (!workers) return false;
+      let worker = original;
       if (worker) {
         registration.catch(() => {});
       } else {
@@ -467,8 +496,21 @@ window.minecatDiagnostics = diagnostics;
       });
     }
 
+    let upgradePending = false;
+    workers?.addEventListener('message', ({ data }) => {
+      if (data?.type !== 'offline-upgrade' || playing || reloading) return;
+      upgradePending = true;
+      clearTimeout(offlineTimer);
+      if (data.failed) {
+        offline.textContent = 'Update interrupted. Your installed game is still available.';
+        retry.hidden = false;
+      } else {
+        offline.textContent = `Preparing update for offline play… ${data.saved} of ${data.total} files`;
+      }
+    });
     let offlineTimer;
     function offlineProgress({ saved, total } = {}) {
+      if (upgradePending) return;
       clearTimeout(offlineTimer);
       if (total) offline.textContent = `Saving for offline play… ${saved} of ${total} files`;
       offlineTimer = setTimeout(() => {
@@ -477,7 +519,8 @@ window.minecatDiagnostics = diagnostics;
       }, 20000);
     }
     offlineProgress();
-    prepareOffline(offlineProgress).catch(() => false).then(ready => {
+    const prepared = prepareOffline(offlineProgress).catch(() => false).then(ready => {
+      if (upgradePending) return;
       clearTimeout(offlineTimer);
       offline.textContent = ready ? 'Ready offline' : 'Offline download incomplete. Reconnect and retry.';
       if (!ready) retry.hidden = false;
@@ -565,15 +608,17 @@ window.minecatDiagnostics = diagnostics;
       diagnostics.report('WebGLUnavailable');
       message.textContent = 'Minecat needs a browser with WebGL 2 enabled.';
     } else {
-      play.disabled = false;
-      message.textContent = '';
-      play.addEventListener('click', async () => {
+      // Keep the launcher covering the engine boot until the actual menu
+      // has drawn. A cached older game can still be opened on a slow link.
+      const titleReady = new Promise(resolve => { window.minecatTitleReady = resolve; });
+      const start = async () => {
+        if (reloading || playing) return;
         play.disabled = true;
+        playing = true;
         diagnostics.start();
-        // Start in the click handler even if offline installation is stalled.
         message.textContent = 'Loading Minecat…';
         const slowStart = setTimeout(() => { retry.hidden = false; }, 20000);
-        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":45733044,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":45738832,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
         try {
           const engine = new Engine({ ...config, onPrintError: diagnostics.stderr });
           canvas.hidden = false;
@@ -603,6 +648,7 @@ window.minecatDiagnostics = diagnostics;
           } else {
             await engine.startGame(options);
           }
+          await titleReady;
           diagnostics.running();
           clearTimeout(slowStart);
           launch.hidden = true;
@@ -615,7 +661,28 @@ window.minecatDiagnostics = diagnostics;
           canvas.hidden = true;
           message.textContent = 'Minecat could not start. Reload the page to try again.';
         }
-      }, { once: true });
+      };
+      play.addEventListener('click', start, { once: true });
+      if (original && navigator.onLine) {
+        message.textContent = 'Checking for updates…';
+        const fallback = setTimeout(() => {
+          if (reloading || playing) return;
+          play.disabled = false;
+          play.textContent = 'Play installed version';
+        }, 4000);
+        checkUpdate().catch(() => {}).finally(() => {
+          clearTimeout(fallback);
+          start();
+        });
+      } else if (!original && workers) {
+        // Reuse the offline download instead of fetching the pack twice.
+        // Start online if installation fails or takes too long.
+        const fallback = setTimeout(start, 5000);
+        prepared.finally(() => {
+          clearTimeout(fallback);
+          start();
+        });
+      } else start();
     }
   </script>
 </body>

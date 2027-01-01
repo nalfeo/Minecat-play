@@ -1,7 +1,7 @@
-const assets = {"copper-dawn.webp": "sha256-CaFag19HUDttSJCkVipipvIa4awIaoxpYoQV0PNYIHo=", "index.apple-touch-icon.png": "sha256-WYDikSwyd3T5yZkoutOmOE9d7QHFpzWTkAJHTlXdw8Y=", "index.audio.position.worklet.js": "sha256-vjOYW8cWDWv5ZG8lnNhrJZzWewLMspfuXET4rIQye8g=", "index.audio.worklet.js": "sha256-W0dqnJzmQsDuQlZDbRvDHZw4+GisoPmo4qV8GNLewqM=", "index.html": "sha256-AtV+Zd2DwSqylLiy+MP07+FC/S01A1c80iFgIAzHo1w=", "index.icon.png": "sha256-l+PyhPVc5pzHUA5InitQwYsK2MaqqLcktMe/uOAMERU=", "index.js": "sha256-M8lMsxdfMzO4Lio75ejob3eYbwqiBCsWMfY2ek5btro=", "index.pck": "sha256-G6mNp6FKvp808AsPnH4lV3sSzCbz9XH72CFT1W6SI7k=", "index.png": "sha256-sffIj5TKFjhvbY5PbXvNIAIeJJVevpAZU7EMjMD4bvA=", "index.wasm": "sha256-/HRnnjuX92h4lH/NT74SaMv6YYgYKi4zu8P13Jv6V9A=", "manifest.webmanifest": "sha256-hN/WdQm3ImsNXr/zOU+few/hsIZne1YRx5YDmdXlwFU="};
+const assets = {"copper-dawn.webp": "sha256-CaFag19HUDttSJCkVipipvIa4awIaoxpYoQV0PNYIHo=", "index.apple-touch-icon.png": "sha256-WYDikSwyd3T5yZkoutOmOE9d7QHFpzWTkAJHTlXdw8Y=", "index.audio.position.worklet.js": "sha256-vjOYW8cWDWv5ZG8lnNhrJZzWewLMspfuXET4rIQye8g=", "index.audio.worklet.js": "sha256-W0dqnJzmQsDuQlZDbRvDHZw4+GisoPmo4qV8GNLewqM=", "index.html": "sha256-HEA5vPi3Pj7dCnKni417sLzrhj+9OFMEo3P7qHUZt4Q=", "index.icon.png": "sha256-l+PyhPVc5pzHUA5InitQwYsK2MaqqLcktMe/uOAMERU=", "index.js": "sha256-M8lMsxdfMzO4Lio75ejob3eYbwqiBCsWMfY2ek5btro=", "index.pck": "sha256-gwwDPL+GW5F7ZtblAG0S+y6WTymajZI0Bc+xfMORpLU=", "index.png": "sha256-sffIj5TKFjhvbY5PbXvNIAIeJJVevpAZU7EMjMD4bvA=", "index.wasm": "sha256-/HRnnjuX92h4lH/NT74SaMv6YYgYKi4zu8P13Jv6V9A=", "manifest.webmanifest": "sha256-hN/WdQm3ImsNXr/zOU+few/hsIZne1YRx5YDmdXlwFU="};
 const scope = self.registration.scope;
 const prefix = 'minecat:' + scope + ':';
-const version = '4d9a2df28ec824d2e8147205e5fe86ddb2adb2342399af45fdfdd4ef4546f50d';
+const version = 'feb5dd25d92621b50ca4061420da8ad80e6641035ffa98cb67967153d4bb3e30';
 const current = prefix + version;
 const urls = new Map(Object.entries(assets).map(([name, integrity]) =>
   [new URL(name, scope).href, integrity]));
@@ -10,7 +10,7 @@ const urls = new Map(Object.entries(assets).map(([name, integrity]) =>
 // prevents a partial deployment or an HTML error page from replacing a game.
 async function completeCache(launcherOnly = false, port = null) {
   const cache = await caches.open(current);
-  const stored = new Set((await cache.keys()).map(request => request.url));
+  const stored = new Set((await cache.keys()).map(request => request.url).filter(url => urls.has(url)));
   for (const [url, integrity] of urls) {
     if (stored.has(url)) continue;
     if (launcherOnly && url !== scope + 'index.html' && url !== scope + 'index.js') continue;
@@ -26,18 +26,85 @@ async function completeCache(launcherOnly = false, port = null) {
 
 // A first visit can recover the launcher even if the large game download
 // breaks. An upgrade must finish before replacing a working offline game.
-self.addEventListener('install', event => event.waitUntil(completeCache(!self.registration.active)));
-
-// Let existing tabs finish on their own build before retiring its assets.
-self.addEventListener('activate', event => event.waitUntil((async () => {
-  for (const key of await caches.keys()) {
-    if (key.startsWith(prefix) && key !== current) await caches.delete(key);
+self.addEventListener('install', event => event.waitUntil((async () => {
+  const upgrade = !!self.registration.active;
+  const clients = upgrade ? await self.clients.matchAll({ type: 'window', includeUncontrolled: true }) : [];
+  const progress = {
+    postMessage(data) {
+      for (const client of clients) {
+        if (client.url.startsWith(scope)) client.postMessage({ type: 'offline-upgrade', ...data });
+      }
+    }
+  };
+  try {
+    await completeCache(!upgrade, progress);
+  } catch (error) {
+    progress.postMessage({ failed: true });
+    throw error;
   }
+  if (upgrade) {
+    // The browser can dispatch controllerchange before activation finishes.
+    await pinOpenGames();
+    await self.skipWaiting();
+  }
+})()));
+
+// A new navigation gets the latest complete build. Keep existing documents
+// on their original pack, even across a browser restart of the worker.
+const clientsKey = scope + '__minecat_clients__';
+let pins;
+async function readPins(cacheName) {
+  const response = await caches.match(clientsKey, { cacheName });
+  return response ? response.json() : {};
+}
+
+async function pinOpenGames() {
+  const older = (await caches.keys()).filter(key => key.startsWith(prefix) && key !== current);
+  const windows = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }))
+    .filter(client => client.url.startsWith(scope));
+  const nextPins = {};
+  if (windows.length) {
+    // Interrupted installs may have left partial caches. Only an activated
+    // worker writes a client map. Pre-updater releases have no map.
+    let previous;
+    for (const key of older.slice().reverse()) {
+      if (await caches.match(clientsKey, { cacheName: key })) { previous = key; break; }
+      if (!previous && await caches.match(scope + 'index.pck', { cacheName: key })) previous = key;
+    }
+    if (previous) {
+      const prior = await readPins(previous);
+      for (const client of windows) nextPins[client.id] = prior[client.id] || previous;
+    }
+  }
+  pins = nextPins;
+  const cache = await caches.open(current);
+  await cache.put(clientsKey, new Response(JSON.stringify(pins)));
+  return older;
+}
+
+self.addEventListener('activate', event => event.waitUntil((async () => {
+  // Include documents opened during the final phase of installation.
+  const older = await pinOpenGames();
+  const retained = new Set(Object.values(pins));
+  for (const key of older) if (!retained.has(key)) await caches.delete(key);
   await self.clients.claim();
 })()));
 
+// Release the previous pack after the last pinned game closes. Only
+// consider caches this worker pinned, never a concurrent download.
+async function releaseUnused() {
+  pins ??= await readPins(current);
+  const candidates = new Set(Object.values(pins));
+  if (!candidates.size) return;
+  for (const client of await self.clients.matchAll({ type: 'window' })) {
+    candidates.delete(pins[client.id]);
+  }
+  for (const key of candidates) if (key !== current) await caches.delete(key);
+}
+
 self.addEventListener('message', event => {
   if (event.data !== 'prepare-offline') return;
+  event.waitUntil(releaseUnused().catch(() => {}));
   event.waitUntil(completeCache(false, event.ports[0]).then(
     () => event.ports[0].postMessage(true),
     () => event.ports[0].postMessage(false)
@@ -52,7 +119,12 @@ self.addEventListener('fetch', event => {
   const key = url.href === scope ? scope + 'index.html' : url.href;
   if (!urls.has(key)) return;
   event.respondWith((async () => {
-    const hit = await caches.match(key, { cacheName: current, ignoreVary: true }).catch(() => null);
+    let cacheName = current;
+    if (event.clientId && event.request.mode !== 'navigate') {
+      pins ??= await readPins(current);
+      cacheName = pins[event.clientId] || current;
+    }
+    const hit = await caches.match(key, { cacheName, ignoreVary: true }).catch(() => null);
     if (hit) return hit;
     if (event.request.mode !== 'navigate') return fetch(event.request);
     try {
