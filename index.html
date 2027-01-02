@@ -8,8 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Minecat">
-  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+9332ef2">
-  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+9332ef2">
+  <link rel="icon" type="image/png" href="./index.icon.png?v=0.58.3+0addf65">
+  <link rel="apple-touch-icon" href="./index.apple-touch-icon.png?v=0.58.3+0addf65">
   <style>
     :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #0b1112; color: #f6ead4; }
     html, body { margin: 0; overflow: hidden; overscroll-behavior: none; }
@@ -89,7 +89,7 @@
   </style>
 </head>
 <body>
-  <main id="stage" data-build="0.58.3+9332ef2">
+  <main id="stage" data-build="0.58.3+0addf65">
     <canvas id="canvas" width="1280" height="720" tabindex="0" aria-label="Minecat game" hidden></canvas>
     <div id="launch">
       <button id="play" disabled>Play Minecat</button>
@@ -110,6 +110,7 @@
       <p>Current progress, including your prospector name. Your saved game stays unchanged.</p>
       <div id="saveFile"></div>
     </section>
+    <button id="inspectSaves">Find stored saves</button>
     <p id="exportStatus" role="status"></p>
     <form method="dialog"><button>Done</button></form>
   </dialog>
@@ -118,7 +119,7 @@
 // exception messages, URLs, player identifiers or checkpoint data.
 const diagnostics = (() => {
   const endpoint = 'https://o4512329777676288.ingest.us.sentry.io/api/4512329781477376/envelope/?sentry_version=7&sentry_key=83e0c46b0299f289dda4e1a8fe67dc7a';
-  const release = 'minecat@9332ef20f381e46fad3fdd49d85f7fd360dbf233';
+  const release = 'minecat@0addf6579861f41b8215b1fee4db8589491b2c9f';
   const marker = 'minecat.active.v1';
   const seen = new Set();
   let phase = 'launcher';
@@ -364,6 +365,76 @@ window.minecatDiagnostics = diagnostics;
 
   </script>
   <script>
+    // Also runnable on an older release from the installed app's Web Inspector.
+    function inspectMinecatSaves() {
+      const panel = document.getElementById('exports');
+      if (!panel.open) window.minecatExports.open();
+      if (panel.querySelector('#storedSaves')) return;
+      const list = document.createElement('section');
+      list.id = 'storedSaves';
+      panel.querySelector('form').before(list);
+      const info = document.createElement('p');
+      info.textContent = 'Checking stored saves…';
+      list.append(info);
+      const urls = [];
+      panel.addEventListener('close', () => {
+        list.remove();
+        urls.forEach(url => URL.revokeObjectURL(url));
+      }, {once:true});
+      const fail = () => { info.textContent = 'Could not read stored saves in this app.'; };
+      let request;
+      try { request = indexedDB.open('/userfs'); }
+      catch { fail(); return; }
+      // Never create or upgrade storage if this is the wrong browser context.
+      request.onupgradeneeded = () => request.transaction.abort();
+      request.onerror = fail;
+      request.onsuccess = () => {
+        const db = request.result;
+        try {
+          const tx = db.transaction('FILE_DATA', 'readonly');
+          tx.onabort = fail;
+          const cursor = tx.objectStore('FILE_DATA').openCursor();
+          cursor.onsuccess = () => {
+            const item = cursor.result;
+            if (!list.isConnected) return;
+            if (!item) {
+              info.textContent = urls.length
+                ? 'Stored copies may include your prospector name. Downloading leaves them unchanged.'
+                : 'No stored Minecat saves found in this app.';
+              return;
+            }
+            const name = String(item.key).split('/').pop();
+            const bytes = item.value.contents;
+            if (/^terrain-[\w-]+\.save(?:\.recovery)?(?:\.tmp|\.bak)?$/.test(name) && bytes) {
+              const file = new File([bytes], name, {type:'application/octet-stream'});
+              const row = document.createElement('div');
+              const link = document.createElement('a');
+              link.download = name;
+              link.href = URL.createObjectURL(file);
+              urls.push(link.href);
+              link.textContent = 'Download ' + name;
+              link.style.overflowWrap = 'anywhere';
+              row.append(link);
+              if (navigator.share && navigator.canShare?.({files:[file]})) {
+                const share = document.createElement('button');
+                share.textContent = 'Share';
+                share.onclick = async () => {
+                  try { await navigator.share({files:[file]}); }
+                  catch (e) { if (e.name !== 'AbortError') info.textContent = 'Sharing failed. Try Download.'; }
+                };
+                row.append(share);
+              }
+              const date = new Date(item.value.timestamp);
+              row.append(document.createElement('br'), file.size + ' bytes · ' + date.toLocaleString());
+              list.append(row);
+            }
+            item.continue();
+          };
+        } catch { fail(); }
+        finally { db.close(); }
+      };
+    }
+    document.getElementById('inspectSaves').onclick = inspectMinecatSaves;
     window.minecatExports = (() => {
       const panel = document.getElementById('exports');
       const status = document.getElementById('exportStatus');
@@ -423,7 +494,7 @@ window.minecatDiagnostics = diagnostics;
       retry.hidden = false;
     }, 15000);
   </script>
-  <script src="index.js?v=0.58.3+9332ef2"></script>
+  <script src="index.js?v=0.58.3+0addf65"></script>
   <script>
     clearTimeout(playerTimeout);
     retry.hidden = true;
@@ -618,7 +689,7 @@ window.minecatDiagnostics = diagnostics;
         diagnostics.start();
         message.textContent = 'Loading Minecat…';
         const slowStart = setTimeout(() => { retry.hidden = false; }, 20000);
-        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":45738832,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+        const config = {"args":[],"canvasResizePolicy":0,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":45739376,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
         try {
           const engine = new Engine({ ...config, onPrintError: diagnostics.stderr });
           canvas.hidden = false;
